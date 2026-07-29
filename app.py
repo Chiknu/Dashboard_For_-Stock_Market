@@ -15,8 +15,8 @@ import streamlit as st
 import pandas as pd
 
 import config
-from data.fetcher import init_binance_exchange, get_crypto_ohlcv, init_mt5, get_forex_ohlcv
-from engines.trend_engine import build_trend_matrix
+from fetcher import init_binance_exchange, get_crypto_ohlcv, init_mt5, get_forex_ohlcv
+from trend_engine import build_trend_matrix
 
 st.set_page_config(page_title="Multi-TF Trend Dashboard", layout="wide")
 st.title("📊 Multi-Timeframe Bullish/Bearish Dashboard")
