@@ -34,46 +34,47 @@ def init_binance_exchange():
     return ccxt.kucoin({"enableRateLimit": True})
 
 
-# ---------------- FOREX FETCH (MT5) ----------------
-# NOTE: Ye function sirf Windows par chalega jaha MetaTrader5 terminal installed ho.
-_MT5_TF_MAP = None  # lazy init, kyunki MetaTrader5 import sirf Windows pe available hai
-
-
-def init_mt5():
-    """MT5 terminal se connect karta hai. Terminal already open + logged in hona chahiye."""
-    import MetaTrader5 as mt5
-    global _MT5_TF_MAP
-    if not mt5.initialize():
-        raise RuntimeError(f"MT5 initialize failed: {mt5.last_error()}")
-
-    _MT5_TF_MAP = {
-        "M1": mt5.TIMEFRAME_M1,
-        "M5": mt5.TIMEFRAME_M5,
-        "M15": mt5.TIMEFRAME_M15,
-        "M30": mt5.TIMEFRAME_M30,
-        "H1": mt5.TIMEFRAME_H1,
-        "H4": mt5.TIMEFRAME_H4,
-        "D1": mt5.TIMEFRAME_D1,
-    }
-    return mt5
-
-
-def get_forex_ohlcv(mt5, symbol: str, timeframe_label: str, limit: int = 200) -> pd.DataFrame:
+# ---------------- FOREX/GOLD FETCH (yfinance — cloud compatible) ----------------
+def get_forex_ohlcv_yf(yf_ticker: str, timeframe_label: str, limit: int = 200) -> pd.DataFrame:
     """
-    mt5: init_mt5() se return hua module
-    symbol: e.g. 'EURUSDm'
-    timeframe_label: 'M1', 'M5', 'H1', etc. (config.MT5_TIMEFRAMES se)
+    yf_ticker: e.g. 'EURUSD=X', 'XAUUSD=X'
+    timeframe_label: 'M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'
+    H4 yfinance se seedha nahi milta -> H1 (60m) data ko resample karke banaya jata hai.
     """
+    import yfinance as yf
+    import config
+
     try:
-        tf = _MT5_TF_MAP[timeframe_label]
-        rates = mt5.copy_rates_from_pos(symbol, tf, 0, limit)
-        if rates is None or len(rates) == 0:
-            print(f"[WARN] no data for {symbol} {timeframe_label}: {mt5.last_error()}")
+        settings = config.YF_TF_SETTINGS[timeframe_label]
+        raw = yf.download(
+            yf_ticker,
+            interval=settings["interval"],
+            period=settings["period"],
+            progress=False,
+            auto_adjust=False,
+        )
+        if raw is None or raw.empty:
+            print(f"[WARN] no yfinance data for {yf_ticker} {timeframe_label}")
             return pd.DataFrame()
-        df = pd.DataFrame(rates)
-        df["time"] = pd.to_datetime(df["time"], unit="s")
-        df = df.rename(columns={"tick_volume": "volume"})
-        return df[["time", "open", "high", "low", "close", "volume"]]
+
+        raw = raw.reset_index()
+        # yfinance multi-index columns aa sakte hain single ticker ke sath bhi -> flatten
+        if isinstance(raw.columns, pd.MultiIndex):
+            raw.columns = [c[0] for c in raw.columns]
+
+        time_col = "Datetime" if "Datetime" in raw.columns else "Date"
+        df = raw.rename(columns={
+            time_col: "time", "Open": "open", "High": "high",
+            "Low": "low", "Close": "close", "Volume": "volume",
+        })[["time", "open", "high", "low", "close", "volume"]]
+
+        if timeframe_label == "H4":
+            df = df.set_index("time").resample("4H").agg({
+                "open": "first", "high": "max", "low": "min",
+                "close": "last", "volume": "sum",
+            }).dropna().reset_index()
+
+        return df.tail(limit).reset_index(drop=True)
     except Exception as e:
-        print(f"[ERROR] forex fetch failed for {symbol} {timeframe_label}: {e}")
+        print(f"[ERROR] forex fetch failed for {yf_ticker} {timeframe_label}: {e}")
         return pd.DataFrame()
