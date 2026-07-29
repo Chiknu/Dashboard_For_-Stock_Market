@@ -24,9 +24,14 @@ def get_crypto_ohlcv(exchange, symbol: str, timeframe: str, limit: int = 200) ->
 
 
 def init_binance_exchange():
-    """Binance public data ke liye — API key ki zaroorat nahi (read-only OHLCV)."""
+    """
+    Public OHLCV data ke liye — API key ki zaroorat nahi.
+    NOTE: Binance apni API ko US-based cloud servers (jaise Streamlit Cloud) se
+    block karta hai (HTTP 451 error). Isliye yaha KuCoin use kar rahe hain,
+    jo free public data deta hai aur cloud se block nahi hota.
+    """
     import ccxt
-    return ccxt.binance({"enableRateLimit": True})
+    return ccxt.kucoin({"enableRateLimit": True})
 
 
 # ---------------- FOREX FETCH (MT5) ----------------
