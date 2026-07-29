@@ -33,6 +33,16 @@ def style_trend(val):
     return COLOR_MAP.get(val, "")
 
 
+def style_matrix(df):
+    trend_cols = df.columns[1:]
+    try:
+        # naye pandas (2.1+) mein .map() use hota hai
+        return df.style.map(style_trend, subset=trend_cols)
+    except AttributeError:
+        # purane pandas ke liye fallback
+        return df.style.applymap(style_trend, subset=trend_cols)
+
+
 # ---------------- CRYPTO SECTION ----------------
 st.header("🪙 Crypto (Binance)")
 
@@ -47,7 +57,7 @@ with st.spinner("Fetching crypto data..."):
             config.CRYPTO_PAIRS, config.CRYPTO_TIMEFRAMES, crypto_fetch
         )
         st.dataframe(
-            crypto_matrix.style.applymap(style_trend, subset=crypto_matrix.columns[1:]),
+            style_matrix(crypto_matrix),
             use_container_width=True,
         )
     except Exception as e:
@@ -69,7 +79,7 @@ try:
 
     forex_matrix = build_trend_matrix(config.FOREX_PAIRS, mt5_tf_dict, forex_fetch)
     st.dataframe(
-        forex_matrix.style.applymap(style_trend, subset=forex_matrix.columns[1:]),
+        style_matrix(forex_matrix),
         use_container_width=True,
     )
 except Exception as e:
