@@ -15,7 +15,7 @@ import streamlit as st
 import pandas as pd
 
 import config
-from fetcher import init_binance_exchange, get_crypto_ohlcv, init_mt5, get_forex_ohlcv
+from fetcher import init_binance_exchange, get_crypto_ohlcv, get_forex_ohlcv_yf
 from trend_engine import build_trend_matrix
 
 st.set_page_config(page_title="Multi-TF Trend Dashboard", layout="wide")
@@ -65,24 +65,26 @@ with st.spinner("Fetching crypto data..."):
 
 st.divider()
 
-# ---------------- FOREX SECTION ----------------
-st.header("💱 Forex / Gold (MT5)")
+# ---------------- FOREX/GOLD SECTION ----------------
+st.header("💱 Forex / Gold (Yahoo Finance)")
 
-try:
-    mt5 = init_mt5()
+with st.spinner("Fetching forex data..."):
+    try:
+        def forex_fetch(display_name, tf_label):
+            yf_ticker = config.YF_FOREX_MAP[display_name]
+            return get_forex_ohlcv_yf(yf_ticker, tf_label, limit=config.CANDLE_LOOKBACK)
 
-    def forex_fetch(symbol, tf_label):
-        return get_forex_ohlcv(mt5, symbol, tf_label, limit=config.CANDLE_LOOKBACK)
+        # timeframe dict: {label: label}, kyunki actual mapping YF_TF_SETTINGS mein hai
+        yf_tf_dict = {tf: tf for tf in config.YF_TF_SETTINGS}
 
-    # MT5 timeframes dict format {label: label} taaki build_trend_matrix reuse ho sake
-    mt5_tf_dict = {tf: tf for tf in config.MT5_TIMEFRAMES}
-
-    forex_matrix = build_trend_matrix(config.FOREX_PAIRS, mt5_tf_dict, forex_fetch)
-    st.dataframe(
-        style_matrix(forex_matrix),
-        use_container_width=True,
-    )
-except Exception as e:
-    st.warning(f"MT5 terminal se connect nahi ho paya (Windows + logged-in terminal chahiye): {e}")
+        forex_matrix = build_trend_matrix(
+            list(config.YF_FOREX_MAP.keys()), yf_tf_dict, forex_fetch
+        )
+        st.dataframe(
+            style_matrix(forex_matrix),
+            use_container_width=True,
+        )
+    except Exception as e:
+        st.error(f"Forex data fetch failed: {e}")
 
 st.caption(f"Auto-refresh interval suggested: {config.REFRESH_INTERVAL_SEC}s — abhi manual refresh use karo (top-right ⟳ ya page reload).")
