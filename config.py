@@ -12,14 +12,26 @@ CRYPTO_PAIRS = [
     "XRP/USDT",
 ]
 
-# ---------------- FOREX (via MT5) ----------------
-# Apne broker (Exness) ke symbol names yahan daalo — 'm' suffix ho sakta hai
-FOREX_PAIRS = [
-    "EURUSDm",
-    "GBPUSDm",
-    "USDJPYm",
-    "XAUUSDm",  # Gold
-]
+# ---------------- FOREX/GOLD (via yfinance — cloud compatible) ----------------
+# Display name -> yfinance ticker
+YF_FOREX_MAP = {
+    "EURUSD": "EURUSD=X",
+    "GBPUSD": "GBPUSD=X",
+    "USDJPY": "USDJPY=X",
+    "XAUUSD": "XAUUSD=X",  # Gold
+}
+
+# yfinance interval + period settings per timeframe label
+# (H4 ko 60m data resample karke banaya jayega, kyunki yfinance seedha 4h nahi deta)
+YF_TF_SETTINGS = {
+    "M1":  {"interval": "1m",  "period": "5d"},
+    "M5":  {"interval": "5m",  "period": "60d"},
+    "M15": {"interval": "15m", "period": "60d"},
+    "M30": {"interval": "30m", "period": "60d"},
+    "H1":  {"interval": "60m", "period": "730d"},
+    "H4":  {"interval": "60m", "period": "730d"},  # resampled to 4H in code
+    "D1":  {"interval": "1d",  "period": "2y"},
+}
 
 # ---------------- TIMEFRAMES ----------------
 # ccxt (crypto) ke liye format
@@ -32,9 +44,6 @@ CRYPTO_TIMEFRAMES = {
     "H4": "4h",
     "D1": "1d",
 }
-
-# MT5 (forex) ke liye format — MetaTrader5 constants ka use hoga (data_fetcher mein)
-MT5_TIMEFRAMES = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"]
 
 # Kitne candles fetch karne hain trend calculate karne ke liye
 CANDLE_LOOKBACK = 200
