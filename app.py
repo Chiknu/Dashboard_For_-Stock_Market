@@ -44,7 +44,7 @@ def style_matrix(df):
 
 
 # ---------------- CRYPTO SECTION ----------------
-st.header("🪙 Crypto (Binance)")
+st.header("🪙 Crypto (KuCoin)")
 
 with st.spinner("Fetching crypto data..."):
     try:
