@@ -1,4 +1,7 @@
 streamlit
 pandas
 ccxt
-MetaTrader5
+# MetaTrader5 yahan se hata diya gaya hai — ye package sirf Windows par kaam karta hai.
+# Streamlit Cloud (Linux server) par install nahi hoga, isliye cloud deploy tootega agar isko rakha.
+# Agar LOCAL Windows machine par chalana ho (MT5 ke saath), to apni local requirements.txt mein
+# alag se ye line add kar dena: MetaTrader5
