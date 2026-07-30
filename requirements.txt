@@ -3,4 +3,5 @@ pandas
 ccxt
 yfinance
 requests
+matplotlib
 # MT5 wala part ab yfinance se replace ho gaya hai, taaki forex bhi cloud pe chale.
