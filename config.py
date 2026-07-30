@@ -18,7 +18,7 @@ YF_FOREX_MAP = {
     "EURUSD": "EURUSD=X",
     "GBPUSD": "GBPUSD=X",
     "USDJPY": "USDJPY=X",
-    "XAUUSD": "XAUUSD=X",  # Gold
+    "XAUUSD": "GC=F",      # Gold Futures (XAUUSD=X yfinance pe kabhi unreliable hota hai)
     "USOIL": "CL=F",       # WTI Crude Oil futures
     "US30": "^DJI",        # Dow Jones Industrial Average
 }
