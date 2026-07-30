@@ -17,6 +17,11 @@ import pandas as pd
 import config
 from fetcher import init_binance_exchange, get_crypto_ohlcv, get_forex_ohlcv_yf
 from trend_engine import build_trend_matrix
+from volatility_engine import calculate_atr, volatility_label
+from levels_engine import calculate_pivot_levels, calculate_weekly_open
+from correlation_engine import build_correlation_matrix
+from session_engine import get_active_sessions, session_notes
+from sentiment_engine import get_fear_greed_index
 
 st.set_page_config(page_title="Multi-TF Trend Dashboard", layout="wide")
 st.title("📊 Multi-Timeframe Bullish/Bearish Dashboard")
@@ -86,5 +91,129 @@ with st.spinner("Fetching forex data..."):
         )
     except Exception as e:
         st.error(f"Forex data fetch failed: {e}")
+
+st.divider()
+
+# ---------------- COLLECT DAILY DATA (reused for volatility, levels, correlation) ----------------
+all_pairs_daily = {}  # {display_name: daily_ohlcv_df}
+
+with st.spinner("Fetching daily data for analysis..."):
+    for pair in config.CRYPTO_PAIRS:
+        df = get_crypto_ohlcv(exchange, pair, config.CRYPTO_TIMEFRAMES["D1"], limit=100)
+        if not df.empty:
+            all_pairs_daily[pair] = df
+
+    for display_name, yf_ticker in config.YF_FOREX_MAP.items():
+        df = get_forex_ohlcv_yf(yf_ticker, "D1", limit=100)
+        if not df.empty:
+            all_pairs_daily[display_name] = df
+
+# ---------------- VOLATILITY & RISK METER ----------------
+st.header("⚡ Volatility & Risk Meter")
+
+vol_rows = []
+for pair, df in all_pairs_daily.items():
+    atr = calculate_atr(df)
+    last_price = df["close"].iloc[-1] if not df.empty else None
+    vol = volatility_label(atr, last_price)
+    vol_rows.append({
+        "Pair": pair,
+        "ATR (abs)": round(atr, 5) if atr else "N/A",
+        "ATR %": vol["atr_pct"],
+        "Risk Level": vol["label"],
+    })
+
+vol_df = pd.DataFrame(vol_rows)
+
+
+def style_risk(val):
+    return {
+        "Low": "background-color: #1e5631; color: white",
+        "Medium": "background-color: #7a6a1f; color: white",
+        "High": "background-color: #7a1f1f; color: white",
+    }.get(val, "")
+
+
+if not vol_df.empty:
+    try:
+        st.dataframe(vol_df.style.map(style_risk, subset=["Risk Level"]), use_container_width=True)
+    except AttributeError:
+        st.dataframe(vol_df.style.applymap(style_risk, subset=["Risk Level"]), use_container_width=True)
+    st.caption("High volatility = zyada risk — position size chhota rakho is pair mein.")
+else:
+    st.info("Volatility data abhi available nahi.")
+
+st.divider()
+
+# ---------------- SUPPORT/RESISTANCE & KEY LEVELS ----------------
+st.header("📐 Support/Resistance & Key Levels")
+
+levels_rows = []
+for pair, df in all_pairs_daily.items():
+    levels = calculate_pivot_levels(df)
+    weekly_open = calculate_weekly_open(df)
+    if levels:
+        levels_rows.append({
+            "Pair": pair,
+            "Prev Day High": levels["prev_day_high"],
+            "Prev Day Low": levels["prev_day_low"],
+            "Pivot": levels["pivot"],
+            "R1": levels["r1"],
+            "S1": levels["s1"],
+            "Weekly Open": weekly_open,
+        })
+
+if levels_rows:
+    st.dataframe(pd.DataFrame(levels_rows), use_container_width=True)
+    st.caption("Pivot/R1/S1 classic formula se calculate kiye gaye hain (prev day H/L/C ke basis par).")
+else:
+    st.info("Levels data abhi available nahi.")
+
+st.divider()
+
+# ---------------- CORRELATION MATRIX ----------------
+st.header("🔗 Correlation Matrix")
+
+price_series = {
+    pair: df.set_index("time")["close"] for pair, df in all_pairs_daily.items() if not df.empty
+}
+corr_matrix = build_correlation_matrix(price_series)
+
+if not corr_matrix.empty:
+    st.dataframe(
+        corr_matrix.style.background_gradient(cmap="RdYlGn", vmin=-1, vmax=1),
+        use_container_width=True,
+    )
+    st.caption("1.0 = perfectly correlated (sath move karte hain), -1.0 = opposite move, 0 = koi relation nahi. "
+               "High correlation wale pairs mein ek sath trade lena risk double kar sakta hai.")
+else:
+    st.info("Correlation calculate karne ke liye kaafi data nahi mila.")
+
+st.divider()
+
+# ---------------- SESSION-WISE INFO ----------------
+st.header("🕐 Trading Session")
+
+active = get_active_sessions()
+notes = session_notes()
+st.write(f"**Abhi active session(s):** {', '.join(active)}")
+for session in active:
+    if session in notes:
+        st.caption(f"**{session}:** {notes[session]}")
+
+st.divider()
+
+# ---------------- SENTIMENT (FEAR & GREED) ----------------
+st.header("😨😎 Market Sentiment — Fear & Greed Index (Crypto)")
+
+fng = get_fear_greed_index()
+if fng:
+    st.metric(label="Fear & Greed Index", value=fng["value"], delta=fng["classification"])
+    st.caption("0 = Extreme Fear, 100 = Extreme Greed. Extreme fear kabhi kabhi buying opportunity hoti hai, "
+               "extreme greed correction ka signal ho sakta hai — lekin ye standalone signal nahi hai.")
+else:
+    st.info("Fear & Greed data abhi fetch nahi ho paya.")
+
+st.divider()
 
 st.caption(f"Auto-refresh interval suggested: {config.REFRESH_INTERVAL_SEC}s — abhi manual refresh use karo (top-right ⟳ ya page reload).")
