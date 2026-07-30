@@ -62,7 +62,7 @@ REFRESH_INTERVAL_SEC = 60
 # NOTE: Isko GitHub pe public repo mein daalne se bacho — Streamlit Cloud ke
 # "Secrets" (Settings > Secrets) mein daalna better hai. Filhaal simple rakhne
 # ke liye yaha rakh rahe hain — private repo use karo ya secrets mein move karo.
-NEWSAPI_KEY = "YAHA_APNI_FREE_NEWSAPI_KEY_DAALO"
+NEWSAPI_KEY = "d09f34896d254c73bd311b886993a8c5"
 
 # Har pair ke liye news search karne ka keyword
 PAIR_NEWS_KEYWORDS = {
