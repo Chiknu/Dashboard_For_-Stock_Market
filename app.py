@@ -1,7 +1,7 @@
 """
 Main Dashboard — Streamlit
 Master summary + Multi-timeframe Bullish/Bearish + Volatility + Levels + Correlation +
-Session + Sentiment + News Impact.
+Session + Sentiment + News Impact + Order Book (Crypto).
 Crypto via KuCoin (ccxt), Forex/Gold via Yahoo Finance (yfinance) — dono cloud-compatible.
 
 Run karne ke liye:
@@ -22,6 +22,7 @@ from session_engine import get_active_sessions, session_notes
 from sentiment_engine import get_fear_greed_index
 from news_engine import build_news_impact_table
 from master_engine import build_master_summary
+from orderbook_engine import build_order_book_summary
 
 st.set_page_config(page_title="Trend Dashboard", page_icon="📊", layout="wide")
 
@@ -88,7 +89,7 @@ with col_refresh:
         st.rerun()
 
 st.title("📊 Multi-Timeframe Bullish/Bearish Dashboard")
-st.caption("Crypto + Forex/Gold trend, volatility, levels, correlation, sentiment aur news — ek dashboard mein.")
+st.caption("Crypto + Forex/Gold trend, volatility, levels, correlation, sentiment, news aur order book — ek dashboard mein.")
 
 # ==================== TOP SUMMARY CARDS ====================
 _active_sessions = get_active_sessions()
@@ -191,6 +192,22 @@ def style_master_df(df):
     return styler
 
 
+def style_pressure(val):
+    v = str(val)
+    if "Buy" in v:
+        return "background-color: #1e5631; color: white"
+    if "Sell" in v:
+        return "background-color: #7a1f1f; color: white"
+    return "background-color: #2a2a2a; color: #888"
+
+
+def style_orderbook_df(df):
+    try:
+        return df.style.map(style_pressure, subset=["Pressure"])
+    except AttributeError:
+        return df.style.applymap(style_pressure, subset=["Pressure"])
+
+
 # ==================== SHARED DATA (computed once, reused across tabs) ====================
 exchange = init_binance_exchange()
 
@@ -232,6 +249,22 @@ def get_news_summary():
     return build_news_impact_table(config.PAIR_NEWS_KEYWORDS, config.NEWSAPI_KEY, config.NEWS_ARTICLES_PER_PAIR)
 
 
+@st.cache_data(ttl=config.REFRESH_INTERVAL_SEC)
+def get_orderbook_summaries():
+    """
+    Crypto pairs ke liye order book summary (Buy Wall / Sell Wall / Pressure).
+    Forex/Gold (yfinance) ke liye order book data available nahi hai, isliye
+    ye sirf config.CRYPTO_PAIRS pe chalta hai.
+    """
+    summaries = {}
+    for pair in config.CRYPTO_PAIRS:
+        try:
+            summaries[pair] = build_order_book_summary(exchange, pair, limit=50)
+        except Exception as e:
+            st.session_state[f"_orderbook_error_{pair}"] = str(e)
+    return summaries
+
+
 try:
     crypto_matrix = get_crypto_trend_matrix()
 except Exception as e:
@@ -246,6 +279,12 @@ except Exception as e:
 
 all_pairs_daily = get_all_daily_data()
 news_rows, news_summary = get_news_summary()
+
+try:
+    orderbook_summaries = get_orderbook_summaries()
+except Exception as e:
+    orderbook_summaries = {}
+    st.session_state["_orderbook_error"] = str(e)
 
 vol_rows = []
 for pair, df in all_pairs_daily.items():
@@ -287,6 +326,23 @@ _timeframe_cols = [c for c in combined_trend_matrix.columns if c != "Pair"] if n
 master_df = pd.DataFrame()
 if not combined_trend_matrix.empty:
     master_df = build_master_summary(combined_trend_matrix, _timeframe_cols, vol_df, levels_rows, news_summary)
+
+# Orderbook summary table (Pair / Buy Wall / Sell Wall / Pressure)
+orderbook_rows = []
+for pair, ob in orderbook_summaries.items():
+    buy_wall = ob.get("buy_wall", {})
+    sell_wall = ob.get("sell_wall", {})
+    orderbook_rows.append({
+        "Pair": pair,
+        "Buy Wall Price": buy_wall.get("price"),
+        "Buy Wall Qty": buy_wall.get("qty"),
+        "Sell Wall Price": sell_wall.get("price"),
+        "Sell Wall Qty": sell_wall.get("qty"),
+        "Total Bid Qty": ob.get("total_bid_qty"),
+        "Total Ask Qty": ob.get("total_ask_qty"),
+        "Pressure": ob.get("pressure"),
+    })
+orderbook_df = pd.DataFrame(orderbook_rows)
 
 SIGNAL_COLORS = {
     "Strong Bullish": "#1e8449",
@@ -335,9 +391,31 @@ def volatility_bar_chart(vol_df: pd.DataFrame):
     return _plotly_dark(fig)
 
 
+def orderbook_depth_chart(bid_df: pd.DataFrame, ask_df: pd.DataFrame):
+    """Bid/Ask depth chart — cumulative quantity vs price."""
+    fig = go.Figure()
+    if not bid_df.empty:
+        bids_sorted = bid_df.sort_values("price", ascending=False).copy()
+        bids_sorted["cum_qty"] = bids_sorted["qty"].cumsum()
+        fig.add_trace(go.Scatter(
+            x=bids_sorted["price"], y=bids_sorted["cum_qty"],
+            mode="lines", fill="tozeroy", name="Bids (Buy)",
+            line=dict(color="#2ecc71"),
+        ))
+    if not ask_df.empty:
+        asks_sorted = ask_df.sort_values("price", ascending=True).copy()
+        asks_sorted["cum_qty"] = asks_sorted["qty"].cumsum()
+        fig.add_trace(go.Scatter(
+            x=asks_sorted["price"], y=asks_sorted["cum_qty"],
+            mode="lines", fill="tozeroy", name="Asks (Sell)",
+            line=dict(color="#e74c3c"),
+        ))
+    fig.update_layout(xaxis_title="Price", yaxis_title="Cumulative Qty")
+    return _plotly_dark(fig, height=350)
 
-tab_master, tab_crypto, tab_forex, tab_vol, tab_levels, tab_corr, tab_session, tab_sentiment, tab_news = st.tabs(
-    ["🧭 Master", "🪙 Crypto", "💱 Forex/Gold", "⚡ Volatility", "📐 S/R Levels", "🔗 Correlation", "🕐 Session", "😨😎 Sentiment", "📰 News Impact"]
+
+tab_master, tab_crypto, tab_forex, tab_vol, tab_levels, tab_corr, tab_session, tab_sentiment, tab_news, tab_orderbook = st.tabs(
+    ["🧭 Master", "🪙 Crypto", "💱 Forex/Gold", "⚡ Volatility", "📐 S/R Levels", "🔗 Correlation", "🕐 Session", "😨😎 Sentiment", "📰 News Impact", "📖 Order Book"]
 )
 
 # ---------------- TAB: MASTER DASHBOARD ----------------
@@ -528,3 +606,41 @@ with tab_news:
                 st.dataframe(pd.DataFrame(news_rows), use_container_width=True)
             else:
                 st.info("Koi headlines nahi mili — API key check karo ya thodi der baad try karo.")
+
+# ---------------- TAB: ORDER BOOK ----------------
+with tab_orderbook:
+    with st.container(border=True):
+        card_header("📖 Order Book — Buy Wall / Sell Wall", "Crypto only (KuCoin)")
+        st.caption("Ye batata hai sabse bada Buy Wall aur Sell Wall kaha lage hue hain — matlab kis price pe "
+                   "sabse zyada buy/sell orders queue mein khade hain. **NOTE:** Forex/Gold (yfinance) ke liye "
+                   "ye feature kaam nahi karta kyunki yfinance L2 order book data nahi deta, sirf OHLCV deta hai — "
+                   "isliye ye sirf Crypto pairs ke liye available hai.")
+
+        if "_orderbook_error" in st.session_state:
+            st.error(f"Order book fetch failed: {st.session_state['_orderbook_error']}")
+
+        if orderbook_df.empty:
+            st.info("Order book data abhi available nahi.")
+        else:
+            st.dataframe(style_orderbook_df(orderbook_df), use_container_width=True)
+            st.caption("**Pressure** = total bid qty vs total ask qty ke basis par — jiska total zyada hai "
+                       "wahi 'pressure' dikhaya gaya hai. Ye sirf snapshot hai, guaranteed direction nahi.")
+
+        st.write("")
+        st.subheader("Depth Chart (per pair)")
+        selected_pair = st.selectbox("Pair chuno", list(orderbook_summaries.keys())) if orderbook_summaries else None
+        if selected_pair:
+            ob = orderbook_summaries[selected_pair]
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                bw = ob.get("buy_wall", {})
+                st.metric("🟢 Buy Wall", f"{bw.get('price', 'N/A')}", f"Qty: {bw.get('qty', 'N/A')}")
+            with c2:
+                sw = ob.get("sell_wall", {})
+                st.metric("🔴 Sell Wall", f"{sw.get('price', 'N/A')}", f"Qty: {sw.get('qty', 'N/A')}")
+            with c3:
+                st.metric("⚖️ Pressure", ob.get("pressure", "N/A"))
+            fig = orderbook_depth_chart(ob.get("bid_df", pd.DataFrame()), ob.get("ask_df", pd.DataFrame()))
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("Depth chart dekhne ke liye pair select karo.")
