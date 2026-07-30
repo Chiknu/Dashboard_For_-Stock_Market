@@ -10,6 +10,7 @@ Run karne ke liye:
 
 import streamlit as st
 import pandas as pd
+import plotly.graph_objects as go
 
 import config
 from fetcher import init_binance_exchange, get_crypto_ohlcv, get_forex_ohlcv_yf
@@ -287,7 +288,54 @@ master_df = pd.DataFrame()
 if not combined_trend_matrix.empty:
     master_df = build_master_summary(combined_trend_matrix, _timeframe_cols, vol_df, levels_rows, news_summary)
 
-# ==================== TABS ====================
+SIGNAL_COLORS = {
+    "Strong Bullish": "#1e8449",
+    "Bullish": "#2ecc71",
+    "Bullish (caution)": "#82e0aa",
+    "Mixed / Wait": "#f4d03f",
+    "Bearish (caution)": "#f1948a",
+    "Bearish": "#e74c3c",
+    "Strong Bearish": "#943126",
+    "No Data": "#555555",
+}
+RISK_COLORS = {"Low": "#2ecc71", "Medium": "#f4d03f", "High": "#e74c3c"}
+
+
+def _plotly_dark(fig, height=320):
+    fig.update_layout(
+        template="plotly_dark",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Inter, sans-serif", color="#d7dce3"),
+        margin=dict(l=10, r=10, t=30, b=10),
+        height=height,
+    )
+    return fig
+
+
+def signal_distribution_chart(master_df: pd.DataFrame):
+    counts = master_df["Overall Signal"].value_counts()
+    colors = [SIGNAL_COLORS.get(label, "#888888") for label in counts.index]
+    fig = go.Figure(data=[go.Pie(
+        labels=counts.index, values=counts.values, hole=0.55,
+        marker=dict(colors=colors), textinfo="value+label",
+    )])
+    return _plotly_dark(fig)
+
+
+def volatility_bar_chart(vol_df: pd.DataFrame):
+    df = vol_df[vol_df["ATR %"].apply(lambda x: isinstance(x, (int, float)))].copy()
+    if df.empty:
+        return None
+    colors = [RISK_COLORS.get(r, "#888888") for r in df["Risk Level"]]
+    fig = go.Figure(data=[go.Bar(
+        x=df["Pair"], y=df["ATR %"], marker_color=colors, text=df["Risk Level"], textposition="outside",
+    )])
+    fig.update_layout(yaxis_title="ATR %", xaxis_title="")
+    return _plotly_dark(fig)
+
+
+
 tab_master, tab_crypto, tab_forex, tab_vol, tab_levels, tab_corr, tab_session, tab_sentiment, tab_news = st.tabs(
     ["🧭 Master", "🪙 Crypto", "💱 Forex/Gold", "⚡ Volatility", "📐 S/R Levels", "🔗 Correlation", "🕐 Session", "😨😎 Sentiment", "📰 News Impact"]
 )
@@ -307,6 +355,26 @@ with tab_master:
                        "**News Bias** sirf tab dikhega jab NewsAPI key set ho.")
 
     st.write("")
+
+    chart1, chart2 = st.columns(2)
+    with chart1:
+        with st.container(border=True):
+            card_header("📊 Signal Distribution", "all pairs")
+            if not master_df.empty:
+                st.plotly_chart(signal_distribution_chart(master_df), use_container_width=True)
+            else:
+                st.info("Chart ke liye data available nahi.")
+    with chart2:
+        with st.container(border=True):
+            card_header("⚡ Volatility Comparison", "ATR %")
+            if not vol_df.empty:
+                fig = volatility_bar_chart(vol_df)
+                if fig:
+                    st.plotly_chart(fig, use_container_width=True)
+                else:
+                    st.info("Volatility chart ke liye data available nahi.")
+            else:
+                st.info("Volatility chart ke liye data available nahi.")
 
     col_m1, col_m2 = st.columns(2)
     with col_m1:
