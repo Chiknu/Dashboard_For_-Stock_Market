@@ -1,6 +1,7 @@
 """
 Main Dashboard — Streamlit
-Multi-timeframe Bullish/Bearish + Volatility + Levels + Correlation + Session + Sentiment
+Master summary + Multi-timeframe Bullish/Bearish + Volatility + Levels + Correlation +
+Session + Sentiment + News Impact.
 Crypto via KuCoin (ccxt), Forex/Gold via Yahoo Finance (yfinance) — dono cloud-compatible.
 
 Run karne ke liye:
@@ -19,6 +20,7 @@ from correlation_engine import build_correlation_matrix
 from session_engine import get_active_sessions, session_notes
 from sentiment_engine import get_fear_greed_index
 from news_engine import build_news_impact_table
+from master_engine import build_master_summary
 
 st.set_page_config(page_title="Trend Dashboard", page_icon="📊", layout="wide")
 
@@ -31,7 +33,6 @@ st.markdown("""
 
     .block-container { padding-top: 1.5rem; max-width: 1300px; }
 
-    /* Tab styling */
     .stTabs [data-baseweb="tab-list"] { gap: 4px; }
     .stTabs [data-baseweb="tab"] {
         background-color: #1a1d24;
@@ -44,7 +45,6 @@ st.markdown("""
         color: white !important;
     }
 
-    /* Summary cards */
     .summary-card {
         background: linear-gradient(145deg, #1e2129, #23262e);
         border: 1px solid #333844;
@@ -55,12 +55,10 @@ st.markdown("""
     .summary-card .label { font-size: 0.8rem; color: #9aa4b2; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
     .summary-card .value { font-size: 1.6rem; font-weight: 800; margin-top: 4px; }
 
-    /* DataFrames */
     div[data-testid="stDataFrame"] { border-radius: 10px; overflow: hidden; }
 
     hr { margin: 0.6rem 0 1.2rem 0; }
 
-    /* Card containers (border=True containers) — dark card look like reference dashboard */
     div[data-testid="stVerticalBlockBorderWrapper"] > div {
         background-color: #12151c;
         border: 1px solid #262a35;
@@ -72,13 +70,14 @@ st.markdown("""
 
 
 def card_header(title: str, label: str = ""):
-    """Card ke top pe title (left) + chhota grey label (right) — reference dashboard jaisa."""
+    """Card ke top pe title (left) + chhota grey label (right)."""
     c1, c2 = st.columns([4, 1])
     with c1:
         st.markdown(f"<div style='font-weight:700; font-size:1.15rem; padding-top:4px;'>{title}</div>", unsafe_allow_html=True)
     with c2:
         if label:
             st.markdown(f"<div style='text-align:right; color:#8b93a3; font-size:0.85rem; padding-top:10px;'>{label}</div>", unsafe_allow_html=True)
+
 
 # ==================== REFRESH BUTTON ====================
 _, col_refresh = st.columns([5, 1])
@@ -121,6 +120,7 @@ with card3:
 
 st.write("")
 
+# ==================== STYLING HELPERS ====================
 COLOR_MAP = {
     "Bullish": "background-color: #1e5631; color: white",
     "Bearish": "background-color: #7a1f1f; color: white",
@@ -156,48 +156,48 @@ def style_risk_df(df):
         return df.style.applymap(style_risk, subset=["Risk Level"])
 
 
-# ==================== TABS ====================
-tab_crypto, tab_forex, tab_vol, tab_levels, tab_corr, tab_session, tab_sentiment, tab_news = st.tabs(
-    ["🪙 Crypto", "💱 Forex/Gold", "⚡ Volatility", "📐 S/R Levels", "🔗 Correlation", "🕐 Session", "😨😎 Sentiment", "📰 News Impact"]
-)
+def style_signal(val):
+    v = str(val)
+    if "Strong Bullish" in v:
+        return "background-color: #164d29; color: white; font-weight:700;"
+    if "Bullish" in v:
+        return "background-color: #1e5631; color: white"
+    if "Strong Bearish" in v:
+        return "background-color: #5c1414; color: white; font-weight:700;"
+    if "Bearish" in v:
+        return "background-color: #7a1f1f; color: white"
+    if "Mixed" in v:
+        return "background-color: #7a6a1f; color: white"
+    return "background-color: #2a2a2a; color: #888"
 
+
+def style_master_df(df):
+    try:
+        return df.style.map(style_signal, subset=["Overall Signal"])
+    except AttributeError:
+        return df.style.applymap(style_signal, subset=["Overall Signal"])
+
+
+# ==================== SHARED DATA (computed once, reused across tabs) ====================
 exchange = init_binance_exchange()
 
-# ---------------- TAB: CRYPTO TREND ----------------
-with tab_crypto:
-    with st.container(border=True):
-        card_header("🪙 Crypto (KuCoin)", "by timeframe")
-        with st.spinner("Fetching crypto data..."):
-            try:
-                def crypto_fetch(symbol, tf_code):
-                    return get_crypto_ohlcv(exchange, symbol, tf_code, limit=config.CANDLE_LOOKBACK)
 
-                crypto_matrix = build_trend_matrix(
-                    config.CRYPTO_PAIRS, config.CRYPTO_TIMEFRAMES, crypto_fetch
-                )
-                st.dataframe(style_matrix(crypto_matrix), use_container_width=True)
-            except Exception as e:
-                st.error(f"Crypto data fetch failed: {e}")
+@st.cache_data(ttl=config.REFRESH_INTERVAL_SEC)
+def get_crypto_trend_matrix():
+    def crypto_fetch(symbol, tf_code):
+        return get_crypto_ohlcv(exchange, symbol, tf_code, limit=config.CANDLE_LOOKBACK)
+    return build_trend_matrix(config.CRYPTO_PAIRS, config.CRYPTO_TIMEFRAMES, crypto_fetch)
 
-# ---------------- TAB: FOREX/GOLD TREND ----------------
-with tab_forex:
-    with st.container(border=True):
-        card_header("💱 Forex / Gold (Yahoo Finance)", "by timeframe")
-        with st.spinner("Fetching forex data..."):
-            try:
-                def forex_fetch(display_name, tf_label):
-                    yf_ticker = config.YF_FOREX_MAP[display_name]
-                    return get_forex_ohlcv_yf(yf_ticker, tf_label, limit=config.CANDLE_LOOKBACK)
 
-                yf_tf_dict = {tf: tf for tf in config.YF_TF_SETTINGS}
-                forex_matrix = build_trend_matrix(
-                    list(config.YF_FOREX_MAP.keys()), yf_tf_dict, forex_fetch
-                )
-                st.dataframe(style_matrix(forex_matrix), use_container_width=True)
-            except Exception as e:
-                st.error(f"Forex data fetch failed: {e}")
+@st.cache_data(ttl=config.REFRESH_INTERVAL_SEC)
+def get_forex_trend_matrix():
+    def forex_fetch(display_name, tf_label):
+        yf_ticker = config.YF_FOREX_MAP[display_name]
+        return get_forex_ohlcv_yf(yf_ticker, tf_label, limit=config.CANDLE_LOOKBACK)
+    yf_tf_dict = {tf: tf for tf in config.YF_TF_SETTINGS}
+    return build_trend_matrix(list(config.YF_FOREX_MAP.keys()), yf_tf_dict, forex_fetch)
 
-# ---------------- SHARED: DAILY DATA (for volatility, levels, correlation) ----------------
+
 @st.cache_data(ttl=config.REFRESH_INTERVAL_SEC)
 def get_all_daily_data():
     data = {}
@@ -212,25 +212,114 @@ def get_all_daily_data():
     return data
 
 
+@st.cache_data(ttl=config.REFRESH_INTERVAL_SEC)
+def get_news_summary():
+    if config.NEWSAPI_KEY.startswith("YAHA_"):
+        return [], {}
+    return build_news_impact_table(config.PAIR_NEWS_KEYWORDS, config.NEWSAPI_KEY, config.NEWS_ARTICLES_PER_PAIR)
+
+
+try:
+    crypto_matrix = get_crypto_trend_matrix()
+except Exception as e:
+    crypto_matrix = pd.DataFrame()
+    st.session_state["_crypto_error"] = str(e)
+
+try:
+    forex_matrix = get_forex_trend_matrix()
+except Exception as e:
+    forex_matrix = pd.DataFrame()
+    st.session_state["_forex_error"] = str(e)
+
 all_pairs_daily = get_all_daily_data()
+news_rows, news_summary = get_news_summary()
+
+vol_rows = []
+for pair, df in all_pairs_daily.items():
+    atr = calculate_atr(df)
+    last_price = df["close"].iloc[-1] if not df.empty else None
+    vol = volatility_label(atr, last_price)
+    vol_rows.append({
+        "Pair": pair,
+        "ATR (abs)": round(atr, 5) if atr else "N/A",
+        "ATR %": vol["atr_pct"],
+        "Risk Level": vol["label"],
+    })
+vol_df = pd.DataFrame(vol_rows)
+
+levels_rows = []
+for pair, df in all_pairs_daily.items():
+    levels = calculate_pivot_levels(df)
+    weekly_open = calculate_weekly_open(df)
+    if levels:
+        levels_rows.append({
+            "Pair": pair,
+            "Prev Day High": levels["prev_day_high"],
+            "Prev Day Low": levels["prev_day_low"],
+            "Pivot": levels["pivot"],
+            "R1": levels["r1"],
+            "S1": levels["s1"],
+            "Weekly Open": weekly_open,
+        })
+
+price_series = {
+    pair: df.set_index("time")["close"] for pair, df in all_pairs_daily.items() if not df.empty
+}
+corr_matrix = build_correlation_matrix(price_series)
+
+# Combined trend matrix (crypto + forex) for the Master tab
+combined_trend_matrix = pd.concat([crypto_matrix, forex_matrix], ignore_index=True) if not crypto_matrix.empty or not forex_matrix.empty else pd.DataFrame()
+_timeframe_cols = [c for c in combined_trend_matrix.columns if c != "Pair"] if not combined_trend_matrix.empty else []
+
+master_df = pd.DataFrame()
+if not combined_trend_matrix.empty:
+    master_df = build_master_summary(combined_trend_matrix, _timeframe_cols, vol_df, levels_rows, news_summary)
+
+# ==================== TABS ====================
+tab_master, tab_crypto, tab_forex, tab_vol, tab_levels, tab_corr, tab_session, tab_sentiment, tab_news = st.tabs(
+    ["🧭 Master", "🪙 Crypto", "💱 Forex/Gold", "⚡ Volatility", "📐 S/R Levels", "🔗 Correlation", "🕐 Session", "😨😎 Sentiment", "📰 News Impact"]
+)
+
+# ---------------- TAB: MASTER DASHBOARD ----------------
+with tab_master:
+    with st.container(border=True):
+        card_header("🧭 Master Dashboard", "all signals combined")
+        st.caption("Har pair ke liye trend consensus (saare timeframes), risk level, aur news bias "
+                   "ko combine karke ek Overall Signal diya gaya hai. Ye final trading advice NAHI hai — "
+                   "sirf ek quick, ek-nazar-mein overview hai.")
+        if master_df.empty:
+            st.info("Master summary abhi available nahi — pehle Crypto/Forex tabs load hone do.")
+        else:
+            st.dataframe(style_master_df(master_df), use_container_width=True)
+            st.caption("**Trend Consensus** = kitne timeframes bullish hain (total ke against). "
+                       "**News Bias** sirf tab dikhega jab NewsAPI key set ho.")
+
+# ---------------- TAB: CRYPTO TREND ----------------
+with tab_crypto:
+    with st.container(border=True):
+        card_header("🪙 Crypto (KuCoin)", "by timeframe")
+        if "_crypto_error" in st.session_state:
+            st.error(f"Crypto data fetch failed: {st.session_state['_crypto_error']}")
+        elif crypto_matrix.empty:
+            st.info("Crypto data load ho raha hai...")
+        else:
+            st.dataframe(style_matrix(crypto_matrix), use_container_width=True)
+
+# ---------------- TAB: FOREX/GOLD TREND ----------------
+with tab_forex:
+    with st.container(border=True):
+        card_header("💱 Forex / Gold (Yahoo Finance)", "by timeframe")
+        if "_forex_error" in st.session_state:
+            st.error(f"Forex data fetch failed: {st.session_state['_forex_error']}")
+        elif forex_matrix.empty:
+            st.info("Forex data load ho raha hai...")
+        else:
+            st.dataframe(style_matrix(forex_matrix), use_container_width=True)
 
 # ---------------- TAB: VOLATILITY ----------------
 with tab_vol:
     with st.container(border=True):
         card_header("⚡ Volatility & Risk Meter", "ATR based")
-        vol_rows = []
-        for pair, df in all_pairs_daily.items():
-            atr = calculate_atr(df)
-            last_price = df["close"].iloc[-1] if not df.empty else None
-            vol = volatility_label(atr, last_price)
-            vol_rows.append({
-                "Pair": pair,
-                "ATR (abs)": round(atr, 5) if atr else "N/A",
-                "ATR %": vol["atr_pct"],
-                "Risk Level": vol["label"],
-            })
-
-        vol_df = pd.DataFrame(vol_rows)
         if not vol_df.empty:
             st.dataframe(style_risk_df(vol_df), use_container_width=True)
             st.caption("High volatility = zyada risk — position size chhota rakho is pair mein.")
@@ -241,21 +330,6 @@ with tab_vol:
 with tab_levels:
     with st.container(border=True):
         card_header("📐 Support/Resistance & Key Levels", "daily pivots")
-        levels_rows = []
-        for pair, df in all_pairs_daily.items():
-            levels = calculate_pivot_levels(df)
-            weekly_open = calculate_weekly_open(df)
-            if levels:
-                levels_rows.append({
-                    "Pair": pair,
-                    "Prev Day High": levels["prev_day_high"],
-                    "Prev Day Low": levels["prev_day_low"],
-                    "Pivot": levels["pivot"],
-                    "R1": levels["r1"],
-                    "S1": levels["s1"],
-                    "Weekly Open": weekly_open,
-                })
-
         if levels_rows:
             st.dataframe(pd.DataFrame(levels_rows), use_container_width=True)
             st.caption("Pivot/R1/S1 classic formula se calculate kiye gaye hain (prev day H/L/C ke basis par).")
@@ -266,11 +340,6 @@ with tab_levels:
 with tab_corr:
     with st.container(border=True):
         card_header("🔗 Correlation Matrix", "daily closes")
-        price_series = {
-            pair: df.set_index("time")["close"] for pair, df in all_pairs_daily.items() if not df.empty
-        }
-        corr_matrix = build_correlation_matrix(price_series)
-
         if not corr_matrix.empty:
             try:
                 st.dataframe(
@@ -318,11 +387,6 @@ with tab_news:
                 "config.py mein `NEWSAPI_KEY` variable mein daal do."
             )
         else:
-            with st.spinner("Fetching news aur sentiment analyze kar rahe hain..."):
-                news_rows, news_summary = build_news_impact_table(
-                    config.PAIR_NEWS_KEYWORDS, config.NEWSAPI_KEY, config.NEWS_ARTICLES_PER_PAIR
-                )
-
             st.subheader("Pair-wise Bias Summary")
             summary_rows = [
                 {
