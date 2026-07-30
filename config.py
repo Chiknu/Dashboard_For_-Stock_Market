@@ -54,3 +54,25 @@ EMA_SLOW = 50
 
 # Dashboard auto-refresh (seconds) — Streamlit mein use hoga
 REFRESH_INTERVAL_SEC = 60
+
+# ---------------- NEWS IMPACT PREDICTOR ----------------
+# Free key yaha se lo: https://newsapi.org/register
+# NOTE: Isko GitHub pe public repo mein daalne se bacho — Streamlit Cloud ke
+# "Secrets" (Settings > Secrets) mein daalna better hai. Filhaal simple rakhne
+# ke liye yaha rakh rahe hain — private repo use karo ya secrets mein move karo.
+NEWSAPI_KEY = "YAHA_APNI_FREE_NEWSAPI_KEY_DAALO"
+
+# Har pair ke liye news search karne ka keyword
+PAIR_NEWS_KEYWORDS = {
+    "BTC/USDT": "bitcoin",
+    "ETH/USDT": "ethereum",
+    "SOL/USDT": "solana",
+    "BNB/USDT": "binance coin",
+    "XRP/USDT": "ripple XRP",
+    "EURUSD": "euro dollar EUR",
+    "GBPUSD": "pound dollar GBP",
+    "USDJPY": "yen dollar JPY",
+    "XAUUSD": "gold price",
+}
+
+NEWS_ARTICLES_PER_PAIR = 5
