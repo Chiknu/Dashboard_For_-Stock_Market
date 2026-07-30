@@ -63,16 +63,28 @@ def get_forex_ohlcv_yf(yf_ticker: str, timeframe_label: str, limit: int = 200) -
             raw.columns = [c[0] for c in raw.columns]
 
         time_col = "Datetime" if "Datetime" in raw.columns else "Date"
-        df = raw.rename(columns={
+        rename_map = {
             time_col: "time", "Open": "open", "High": "high",
             "Low": "low", "Close": "close", "Volume": "volume",
-        })[["time", "open", "high", "low", "close", "volume"]]
+        }
+        df = raw.rename(columns=rename_map)
+
+        # Forex/commodity/index tickers pe 'Volume' column kabhi missing ya sab NaN/0 hota hai —
+        # isse handle karo taaki dropna() galti se valid candles na drop kare.
+        if "volume" not in df.columns:
+            df["volume"] = 0
+        df["volume"] = df["volume"].fillna(0)
+
+        df = df[["time", "open", "high", "low", "close", "volume"]]
 
         if timeframe_label == "H4":
-            df = df.set_index("time").resample("4H").agg({
-                "open": "first", "high": "max", "low": "min",
-                "close": "last", "volume": "sum",
-            }).dropna().reset_index()
+            df = (
+                df.set_index("time")
+                .resample("4h")
+                .agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
+                .dropna(subset=["open", "high", "low", "close"])  # sirf price data ke basis par drop karo, volume ke nahi
+                .reset_index()
+            )
 
         return df.tail(limit).reset_index(drop=True)
     except Exception as e:
