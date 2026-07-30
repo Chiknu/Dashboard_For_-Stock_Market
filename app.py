@@ -62,18 +62,12 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# ==================== SIDEBAR ====================
-with st.sidebar:
-    st.markdown("### 📊 Trend Dashboard")
-    st.caption("Multi-timeframe bullish/bearish + market context, ek jagah pe.")
-    st.divider()
-    st.markdown("**Data Sources**")
-    st.caption("🪙 Crypto — KuCoin\n\n💱 Forex/Gold — Yahoo Finance\n\n📰 News — NewsAPI + VADER")
-    st.divider()
-    if st.button("🔄 Refresh Data", use_container_width=True):
+# ==================== REFRESH BUTTON ====================
+_, col_refresh = st.columns([5, 1])
+with col_refresh:
+    if st.button("🔄 Refresh", use_container_width=True):
         st.cache_data.clear()
         st.rerun()
-    st.caption(f"Auto-refresh suggested every {config.REFRESH_INTERVAL_SEC}s (manual refresh button use karo).")
 
 st.title("📊 Multi-Timeframe Bullish/Bearish Dashboard")
 st.caption("Crypto + Forex/Gold trend, volatility, levels, correlation, sentiment aur news — ek dashboard mein.")
