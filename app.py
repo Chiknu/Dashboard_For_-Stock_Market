@@ -59,8 +59,26 @@ st.markdown("""
     div[data-testid="stDataFrame"] { border-radius: 10px; overflow: hidden; }
 
     hr { margin: 0.6rem 0 1.2rem 0; }
+
+    /* Card containers (border=True containers) — dark card look like reference dashboard */
+    div[data-testid="stVerticalBlockBorderWrapper"] > div {
+        background-color: #12151c;
+        border: 1px solid #262a35;
+        border-radius: 14px;
+        padding: 6px 10px 14px 10px;
+    }
 </style>
 """, unsafe_allow_html=True)
+
+
+def card_header(title: str, label: str = ""):
+    """Card ke top pe title (left) + chhota grey label (right) — reference dashboard jaisa."""
+    c1, c2 = st.columns([4, 1])
+    with c1:
+        st.markdown(f"<div style='font-weight:700; font-size:1.15rem; padding-top:4px;'>{title}</div>", unsafe_allow_html=True)
+    with c2:
+        if label:
+            st.markdown(f"<div style='text-align:right; color:#8b93a3; font-size:0.85rem; padding-top:10px;'>{label}</div>", unsafe_allow_html=True)
 
 # ==================== REFRESH BUTTON ====================
 _, col_refresh = st.columns([5, 1])
@@ -147,35 +165,37 @@ exchange = init_binance_exchange()
 
 # ---------------- TAB: CRYPTO TREND ----------------
 with tab_crypto:
-    st.header("🪙 Crypto (KuCoin) — Multi-Timeframe Trend")
-    with st.spinner("Fetching crypto data..."):
-        try:
-            def crypto_fetch(symbol, tf_code):
-                return get_crypto_ohlcv(exchange, symbol, tf_code, limit=config.CANDLE_LOOKBACK)
+    with st.container(border=True):
+        card_header("🪙 Crypto (KuCoin)", "by timeframe")
+        with st.spinner("Fetching crypto data..."):
+            try:
+                def crypto_fetch(symbol, tf_code):
+                    return get_crypto_ohlcv(exchange, symbol, tf_code, limit=config.CANDLE_LOOKBACK)
 
-            crypto_matrix = build_trend_matrix(
-                config.CRYPTO_PAIRS, config.CRYPTO_TIMEFRAMES, crypto_fetch
-            )
-            st.dataframe(style_matrix(crypto_matrix), use_container_width=True)
-        except Exception as e:
-            st.error(f"Crypto data fetch failed: {e}")
+                crypto_matrix = build_trend_matrix(
+                    config.CRYPTO_PAIRS, config.CRYPTO_TIMEFRAMES, crypto_fetch
+                )
+                st.dataframe(style_matrix(crypto_matrix), use_container_width=True)
+            except Exception as e:
+                st.error(f"Crypto data fetch failed: {e}")
 
 # ---------------- TAB: FOREX/GOLD TREND ----------------
 with tab_forex:
-    st.header("💱 Forex / Gold (Yahoo Finance) — Multi-Timeframe Trend")
-    with st.spinner("Fetching forex data..."):
-        try:
-            def forex_fetch(display_name, tf_label):
-                yf_ticker = config.YF_FOREX_MAP[display_name]
-                return get_forex_ohlcv_yf(yf_ticker, tf_label, limit=config.CANDLE_LOOKBACK)
+    with st.container(border=True):
+        card_header("💱 Forex / Gold (Yahoo Finance)", "by timeframe")
+        with st.spinner("Fetching forex data..."):
+            try:
+                def forex_fetch(display_name, tf_label):
+                    yf_ticker = config.YF_FOREX_MAP[display_name]
+                    return get_forex_ohlcv_yf(yf_ticker, tf_label, limit=config.CANDLE_LOOKBACK)
 
-            yf_tf_dict = {tf: tf for tf in config.YF_TF_SETTINGS}
-            forex_matrix = build_trend_matrix(
-                list(config.YF_FOREX_MAP.keys()), yf_tf_dict, forex_fetch
-            )
-            st.dataframe(style_matrix(forex_matrix), use_container_width=True)
-        except Exception as e:
-            st.error(f"Forex data fetch failed: {e}")
+                yf_tf_dict = {tf: tf for tf in config.YF_TF_SETTINGS}
+                forex_matrix = build_trend_matrix(
+                    list(config.YF_FOREX_MAP.keys()), yf_tf_dict, forex_fetch
+                )
+                st.dataframe(style_matrix(forex_matrix), use_container_width=True)
+            except Exception as e:
+                st.error(f"Forex data fetch failed: {e}")
 
 # ---------------- SHARED: DAILY DATA (for volatility, levels, correlation) ----------------
 @st.cache_data(ttl=config.REFRESH_INTERVAL_SEC)
@@ -196,134 +216,140 @@ all_pairs_daily = get_all_daily_data()
 
 # ---------------- TAB: VOLATILITY ----------------
 with tab_vol:
-    st.header("⚡ Volatility & Risk Meter")
-    vol_rows = []
-    for pair, df in all_pairs_daily.items():
-        atr = calculate_atr(df)
-        last_price = df["close"].iloc[-1] if not df.empty else None
-        vol = volatility_label(atr, last_price)
-        vol_rows.append({
-            "Pair": pair,
-            "ATR (abs)": round(atr, 5) if atr else "N/A",
-            "ATR %": vol["atr_pct"],
-            "Risk Level": vol["label"],
-        })
+    with st.container(border=True):
+        card_header("⚡ Volatility & Risk Meter", "ATR based")
+        vol_rows = []
+        for pair, df in all_pairs_daily.items():
+            atr = calculate_atr(df)
+            last_price = df["close"].iloc[-1] if not df.empty else None
+            vol = volatility_label(atr, last_price)
+            vol_rows.append({
+                "Pair": pair,
+                "ATR (abs)": round(atr, 5) if atr else "N/A",
+                "ATR %": vol["atr_pct"],
+                "Risk Level": vol["label"],
+            })
 
-    vol_df = pd.DataFrame(vol_rows)
-    if not vol_df.empty:
-        st.dataframe(style_risk_df(vol_df), use_container_width=True)
-        st.caption("High volatility = zyada risk — position size chhota rakho is pair mein.")
-    else:
-        st.info("Volatility data abhi available nahi.")
+        vol_df = pd.DataFrame(vol_rows)
+        if not vol_df.empty:
+            st.dataframe(style_risk_df(vol_df), use_container_width=True)
+            st.caption("High volatility = zyada risk — position size chhota rakho is pair mein.")
+        else:
+            st.info("Volatility data abhi available nahi.")
 
 # ---------------- TAB: S/R LEVELS ----------------
 with tab_levels:
-    st.header("📐 Support/Resistance & Key Levels")
-    levels_rows = []
-    for pair, df in all_pairs_daily.items():
-        levels = calculate_pivot_levels(df)
-        weekly_open = calculate_weekly_open(df)
-        if levels:
-            levels_rows.append({
-                "Pair": pair,
-                "Prev Day High": levels["prev_day_high"],
-                "Prev Day Low": levels["prev_day_low"],
-                "Pivot": levels["pivot"],
-                "R1": levels["r1"],
-                "S1": levels["s1"],
-                "Weekly Open": weekly_open,
-            })
+    with st.container(border=True):
+        card_header("📐 Support/Resistance & Key Levels", "daily pivots")
+        levels_rows = []
+        for pair, df in all_pairs_daily.items():
+            levels = calculate_pivot_levels(df)
+            weekly_open = calculate_weekly_open(df)
+            if levels:
+                levels_rows.append({
+                    "Pair": pair,
+                    "Prev Day High": levels["prev_day_high"],
+                    "Prev Day Low": levels["prev_day_low"],
+                    "Pivot": levels["pivot"],
+                    "R1": levels["r1"],
+                    "S1": levels["s1"],
+                    "Weekly Open": weekly_open,
+                })
 
-    if levels_rows:
-        st.dataframe(pd.DataFrame(levels_rows), use_container_width=True)
-        st.caption("Pivot/R1/S1 classic formula se calculate kiye gaye hain (prev day H/L/C ke basis par).")
-    else:
-        st.info("Levels data abhi available nahi.")
+        if levels_rows:
+            st.dataframe(pd.DataFrame(levels_rows), use_container_width=True)
+            st.caption("Pivot/R1/S1 classic formula se calculate kiye gaye hain (prev day H/L/C ke basis par).")
+        else:
+            st.info("Levels data abhi available nahi.")
 
 # ---------------- TAB: CORRELATION ----------------
 with tab_corr:
-    st.header("🔗 Correlation Matrix")
-    price_series = {
-        pair: df.set_index("time")["close"] for pair, df in all_pairs_daily.items() if not df.empty
-    }
-    corr_matrix = build_correlation_matrix(price_series)
+    with st.container(border=True):
+        card_header("🔗 Correlation Matrix", "daily closes")
+        price_series = {
+            pair: df.set_index("time")["close"] for pair, df in all_pairs_daily.items() if not df.empty
+        }
+        corr_matrix = build_correlation_matrix(price_series)
 
-    if not corr_matrix.empty:
-        try:
-            st.dataframe(
-                corr_matrix.style.background_gradient(cmap="RdYlGn", vmin=-1, vmax=1),
-                use_container_width=True,
-            )
-        except ImportError:
-            st.dataframe(corr_matrix, use_container_width=True)
-        st.caption("1.0 = perfectly correlated (sath move karte hain), -1.0 = opposite move, 0 = koi relation nahi. "
-                   "High correlation wale pairs mein ek sath trade lena risk double kar sakta hai.")
-    else:
-        st.info("Correlation calculate karne ke liye kaafi data nahi mila.")
+        if not corr_matrix.empty:
+            try:
+                st.dataframe(
+                    corr_matrix.style.background_gradient(cmap="RdYlGn", vmin=-1, vmax=1),
+                    use_container_width=True,
+                )
+            except ImportError:
+                st.dataframe(corr_matrix, use_container_width=True)
+            st.caption("1.0 = perfectly correlated (sath move karte hain), -1.0 = opposite move, 0 = koi relation nahi. "
+                       "High correlation wale pairs mein ek sath trade lena risk double kar sakta hai.")
+        else:
+            st.info("Correlation calculate karne ke liye kaafi data nahi mila.")
 
 # ---------------- TAB: SESSION ----------------
 with tab_session:
-    st.header("🕐 Trading Session")
-    notes = session_notes()
-    st.write(f"**Abhi active session(s):** {', '.join(_active_sessions)}")
-    for session in _active_sessions:
-        if session in notes:
-            st.caption(f"**{session}:** {notes[session]}")
+    with st.container(border=True):
+        card_header("🕐 Trading Session", "live")
+        notes = session_notes()
+        st.write(f"**Abhi active session(s):** {', '.join(_active_sessions)}")
+        for session in _active_sessions:
+            if session in notes:
+                st.caption(f"**{session}:** {notes[session]}")
 
 # ---------------- TAB: SENTIMENT ----------------
 with tab_sentiment:
-    st.header("😨😎 Market Sentiment — Fear & Greed Index (Crypto)")
-    if _fng:
-        st.metric(label="Fear & Greed Index", value=_fng["value"], delta=_fng["classification"])
-        st.caption("0 = Extreme Fear, 100 = Extreme Greed. Extreme fear kabhi kabhi buying opportunity hoti hai, "
-                   "extreme greed correction ka signal ho sakta hai — lekin ye standalone signal nahi hai.")
-    else:
-        st.info("Fear & Greed data abhi fetch nahi ho paya.")
+    with st.container(border=True):
+        card_header("😨😎 Market Sentiment", "Fear & Greed Index")
+        if _fng:
+            st.metric(label="Fear & Greed Index", value=_fng["value"], delta=_fng["classification"])
+            st.caption("0 = Extreme Fear, 100 = Extreme Greed. Extreme fear kabhi kabhi buying opportunity hoti hai, "
+                       "extreme greed correction ka signal ho sakta hai — lekin ye standalone signal nahi hai.")
+        else:
+            st.info("Fear & Greed data abhi fetch nahi ho paya.")
 
 # ---------------- TAB: NEWS IMPACT ----------------
 with tab_news:
-    st.header("📰 News Impact Predictor")
-    st.caption("Recent news headlines ka sentiment analyze karke har pair ke liye ek probabilistic "
-               "bullish/bearish bias diya gaya hai. Ye guaranteed direction NAHI hai — sirf ek signal hai.")
+    with st.container(border=True):
+        card_header("📰 News Impact Predictor", "sentiment based")
+        st.caption("Recent news headlines ka sentiment analyze karke har pair ke liye ek probabilistic "
+                   "bullish/bearish bias diya gaya hai. Ye guaranteed direction NAHI hai — sirf ek signal hai.")
 
-    if config.NEWSAPI_KEY.startswith("YAHA_"):
-        st.warning(
-            "NewsAPI key set nahi hai. https://newsapi.org/register se free key lo aur "
-            "config.py mein `NEWSAPI_KEY` variable mein daal do."
-        )
-    else:
-        with st.spinner("Fetching news aur sentiment analyze kar rahe hain..."):
-            news_rows, news_summary = build_news_impact_table(
-                config.PAIR_NEWS_KEYWORDS, config.NEWSAPI_KEY, config.NEWS_ARTICLES_PER_PAIR
+        if config.NEWSAPI_KEY.startswith("YAHA_"):
+            st.warning(
+                "NewsAPI key set nahi hai. https://newsapi.org/register se free key lo aur "
+                "config.py mein `NEWSAPI_KEY` variable mein daal do."
             )
-
-        st.subheader("Pair-wise Bias Summary")
-        summary_rows = [
-            {
-                "Pair": pair,
-                "Bias": info["bias"],
-                "Avg Sentiment Score": info["avg_score"],
-                "Articles Analyzed": info["article_count"],
-            }
-            for pair, info in news_summary.items()
-        ]
-        summary_df = pd.DataFrame(summary_rows)
-
-        def style_bias(val):
-            if "Bullish" in str(val):
-                return "background-color: #1e5631; color: white"
-            elif "Bearish" in str(val):
-                return "background-color: #7a1f1f; color: white"
-            return "background-color: #4a4a4a; color: white"
-
-        if not summary_df.empty:
-            try:
-                st.dataframe(summary_df.style.map(style_bias, subset=["Bias"]), use_container_width=True)
-            except AttributeError:
-                st.dataframe(summary_df.style.applymap(style_bias, subset=["Bias"]), use_container_width=True)
-
-        st.subheader("Individual Headlines")
-        if news_rows:
-            st.dataframe(pd.DataFrame(news_rows), use_container_width=True)
         else:
-            st.info("Koi headlines nahi mili — API key check karo ya thodi der baad try karo.")
+            with st.spinner("Fetching news aur sentiment analyze kar rahe hain..."):
+                news_rows, news_summary = build_news_impact_table(
+                    config.PAIR_NEWS_KEYWORDS, config.NEWSAPI_KEY, config.NEWS_ARTICLES_PER_PAIR
+                )
+
+            st.subheader("Pair-wise Bias Summary")
+            summary_rows = [
+                {
+                    "Pair": pair,
+                    "Bias": info["bias"],
+                    "Avg Sentiment Score": info["avg_score"],
+                    "Articles Analyzed": info["article_count"],
+                }
+                for pair, info in news_summary.items()
+            ]
+            summary_df = pd.DataFrame(summary_rows)
+
+            def style_bias(val):
+                if "Bullish" in str(val):
+                    return "background-color: #1e5631; color: white"
+                elif "Bearish" in str(val):
+                    return "background-color: #7a1f1f; color: white"
+                return "background-color: #4a4a4a; color: white"
+
+            if not summary_df.empty:
+                try:
+                    st.dataframe(summary_df.style.map(style_bias, subset=["Bias"]), use_container_width=True)
+                except AttributeError:
+                    st.dataframe(summary_df.style.applymap(style_bias, subset=["Bias"]), use_container_width=True)
+
+            st.subheader("Individual Headlines")
+            if news_rows:
+                st.dataframe(pd.DataFrame(news_rows), use_container_width=True)
+            else:
+                st.info("Koi headlines nahi mili — API key check karo ya thodi der baad try karo.")
