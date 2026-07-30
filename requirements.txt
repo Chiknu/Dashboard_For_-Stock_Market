@@ -5,4 +5,5 @@ yfinance
 requests
 matplotlib
 vaderSentiment
+plotly
 # MT5 wala part ab yfinance se replace ho gaya hai, taaki forex bhi cloud pe chale.
