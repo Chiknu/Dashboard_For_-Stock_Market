@@ -18,6 +18,7 @@ from levels_engine import calculate_pivot_levels, calculate_weekly_open
 from correlation_engine import build_correlation_matrix
 from session_engine import get_active_sessions, session_notes
 from sentiment_engine import get_fear_greed_index
+from news_engine import build_news_impact_table
 
 st.set_page_config(page_title="Multi-TF Trend Dashboard", layout="wide")
 st.title("📊 Multi-Timeframe Bullish/Bearish Dashboard")
@@ -58,8 +59,8 @@ def style_risk_df(df):
 
 
 # ==================== TABS ====================
-tab_crypto, tab_forex, tab_vol, tab_levels, tab_corr, tab_session, tab_sentiment = st.tabs(
-    ["🪙 Crypto", "💱 Forex/Gold", "⚡ Volatility", "📐 S/R Levels", "🔗 Correlation", "🕐 Session", "😨😎 Sentiment"]
+tab_crypto, tab_forex, tab_vol, tab_levels, tab_corr, tab_session, tab_sentiment, tab_news = st.tabs(
+    ["🪙 Crypto", "💱 Forex/Gold", "⚡ Volatility", "📐 S/R Levels", "🔗 Correlation", "🕐 Session", "😨😎 Sentiment", "📰 News Impact"]
 )
 
 exchange = init_binance_exchange()
@@ -200,5 +201,53 @@ with tab_sentiment:
                    "extreme greed correction ka signal ho sakta hai — lekin ye standalone signal nahi hai.")
     else:
         st.info("Fear & Greed data abhi fetch nahi ho paya.")
+
+# ---------------- TAB: NEWS IMPACT ----------------
+with tab_news:
+    st.header("📰 News Impact Predictor")
+    st.caption("Recent news headlines ka sentiment analyze karke har pair ke liye ek probabilistic "
+               "bullish/bearish bias diya gaya hai. Ye guaranteed direction NAHI hai — sirf ek signal hai.")
+
+    if config.NEWSAPI_KEY.startswith("YAHA_"):
+        st.warning(
+            "NewsAPI key set nahi hai. https://newsapi.org/register se free key lo aur "
+            "config.py mein `NEWSAPI_KEY` variable mein daal do."
+        )
+    else:
+        with st.spinner("Fetching news aur sentiment analyze kar rahe hain..."):
+            news_rows, news_summary = build_news_impact_table(
+                config.PAIR_NEWS_KEYWORDS, config.NEWSAPI_KEY, config.NEWS_ARTICLES_PER_PAIR
+            )
+
+        st.subheader("Pair-wise Bias Summary")
+        summary_rows = [
+            {
+                "Pair": pair,
+                "Bias": info["bias"],
+                "Avg Sentiment Score": info["avg_score"],
+                "Articles Analyzed": info["article_count"],
+            }
+            for pair, info in news_summary.items()
+        ]
+        summary_df = pd.DataFrame(summary_rows)
+
+        def style_bias(val):
+            if "Bullish" in str(val):
+                return "background-color: #1e5631; color: white"
+            elif "Bearish" in str(val):
+                return "background-color: #7a1f1f; color: white"
+            return "background-color: #4a4a4a; color: white"
+
+        if not summary_df.empty:
+            try:
+                st.dataframe(summary_df.style.map(style_bias, subset=["Bias"]), use_container_width=True)
+            except AttributeError:
+                st.dataframe(summary_df.style.applymap(style_bias, subset=["Bias"]), use_container_width=True)
+
+        st.subheader("Individual Headlines")
+        if news_rows:
+            st.dataframe(pd.DataFrame(news_rows), use_container_width=True)
+        else:
+            st.info("Koi headlines nahi mili — API key check karo ya thodi der baad try karo.")
 
 st.caption(f"Auto-refresh interval suggested: {config.REFRESH_INTERVAL_SEC}s — abhi manual refresh use karo (top-right ⟳ ya page reload).")
