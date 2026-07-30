@@ -67,7 +67,12 @@ def build_master_summary(
     news_summary: dict = None,
 ) -> pd.DataFrame:
     """
-    Sab engines ka output ek sath combine karke master table banata hai.
+    Sab engines ka POORA output ek wide table mein combine karta hai:
+    - Overall Signal + Note (computed verdict)
+    - Trend Consensus + har timeframe ka individual trend
+    - Volatility: ATR (abs), ATR %, Risk Level
+    - Levels: Prev Day High/Low, Pivot, R1, S1, Weekly Open
+    - News: Bias, Avg Sentiment Score, Articles Analyzed
     """
     vol_lookup = {row["Pair"]: row for row in vol_df.to_dict("records")} if not vol_df.empty else {}
     levels_lookup = {row["Pair"]: row for row in levels_rows}
@@ -75,8 +80,9 @@ def build_master_summary(
 
     master_rows = []
     for _, row in trend_matrix.iterrows():
-        pair = row["Pair"]
-        tc = trend_consensus(row.to_dict(), timeframe_cols)
+        row_dict = row.to_dict()
+        pair = row_dict["Pair"]
+        tc = trend_consensus(row_dict, timeframe_cols)
 
         news_info = news_summary.get(pair, {})
         news_bias = news_info.get("bias")
@@ -86,14 +92,35 @@ def build_master_summary(
         vol_info = vol_lookup.get(pair, {})
         levels_info = levels_lookup.get(pair, {})
 
-        master_rows.append({
+        record = {
             "Pair": pair,
             "Overall Signal": combined["signal"],
-            "Trend Consensus": f"{tc['bullish']}/{tc['total']} Bullish" if tc["total"] else "No Data",
-            "Risk Level": vol_info.get("Risk Level", "N/A"),
-            "News Bias": news_bias or "N/A",
-            "Pivot": levels_info.get("Pivot", "N/A"),
             "Note": combined["note"],
-        })
+            "Trend Consensus": f"{tc['bullish']}/{tc['total']} Bullish" if tc["total"] else "No Data",
+        }
+
+        # Individual timeframe trends
+        for tf in timeframe_cols:
+            record[f"TF: {tf}"] = row_dict.get(tf, "No Data")
+
+        # Volatility details
+        record["ATR (abs)"] = vol_info.get("ATR (abs)", "N/A")
+        record["ATR %"] = vol_info.get("ATR %", "N/A")
+        record["Risk Level"] = vol_info.get("Risk Level", "N/A")
+
+        # Levels details
+        record["Prev Day High"] = levels_info.get("Prev Day High", "N/A")
+        record["Prev Day Low"] = levels_info.get("Prev Day Low", "N/A")
+        record["Pivot"] = levels_info.get("Pivot", "N/A")
+        record["R1"] = levels_info.get("R1", "N/A")
+        record["S1"] = levels_info.get("S1", "N/A")
+        record["Weekly Open"] = levels_info.get("Weekly Open", "N/A")
+
+        # News details
+        record["News Bias"] = news_bias or "N/A"
+        record["Avg Sentiment Score"] = news_info.get("avg_score", "N/A")
+        record["Articles Analyzed"] = news_info.get("article_count", "N/A")
+
+        master_rows.append(record)
 
     return pd.DataFrame(master_rows)
