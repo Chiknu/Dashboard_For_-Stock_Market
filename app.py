@@ -20,8 +20,94 @@ from session_engine import get_active_sessions, session_notes
 from sentiment_engine import get_fear_greed_index
 from news_engine import build_news_impact_table
 
-st.set_page_config(page_title="Multi-TF Trend Dashboard", layout="wide")
+st.set_page_config(page_title="Trend Dashboard", page_icon="📊", layout="wide")
+
+# ==================== CUSTOM STYLING ====================
+st.markdown("""
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+
+    html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
+
+    .block-container { padding-top: 1.5rem; max-width: 1300px; }
+
+    /* Tab styling */
+    .stTabs [data-baseweb="tab-list"] { gap: 4px; }
+    .stTabs [data-baseweb="tab"] {
+        background-color: #1a1d24;
+        border-radius: 8px 8px 0 0;
+        padding: 10px 18px;
+        font-weight: 600;
+    }
+    .stTabs [aria-selected="true"] {
+        background-color: #2b6cb0 !important;
+        color: white !important;
+    }
+
+    /* Summary cards */
+    .summary-card {
+        background: linear-gradient(145deg, #1e2129, #23262e);
+        border: 1px solid #333844;
+        border-radius: 12px;
+        padding: 16px 20px;
+        text-align: center;
+    }
+    .summary-card .label { font-size: 0.8rem; color: #9aa4b2; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
+    .summary-card .value { font-size: 1.6rem; font-weight: 800; margin-top: 4px; }
+
+    /* DataFrames */
+    div[data-testid="stDataFrame"] { border-radius: 10px; overflow: hidden; }
+
+    hr { margin: 0.6rem 0 1.2rem 0; }
+</style>
+""", unsafe_allow_html=True)
+
+# ==================== SIDEBAR ====================
+with st.sidebar:
+    st.markdown("### 📊 Trend Dashboard")
+    st.caption("Multi-timeframe bullish/bearish + market context, ek jagah pe.")
+    st.divider()
+    st.markdown("**Data Sources**")
+    st.caption("🪙 Crypto — KuCoin\n\n💱 Forex/Gold — Yahoo Finance\n\n📰 News — NewsAPI + VADER")
+    st.divider()
+    if st.button("🔄 Refresh Data", use_container_width=True):
+        st.cache_data.clear()
+        st.rerun()
+    st.caption(f"Auto-refresh suggested every {config.REFRESH_INTERVAL_SEC}s (manual refresh button use karo).")
+
 st.title("📊 Multi-Timeframe Bullish/Bearish Dashboard")
+st.caption("Crypto + Forex/Gold trend, volatility, levels, correlation, sentiment aur news — ek dashboard mein.")
+
+# ==================== TOP SUMMARY CARDS ====================
+_active_sessions = get_active_sessions()
+_fng = get_fear_greed_index()
+
+card1, card2, card3 = st.columns(3)
+with card1:
+    st.markdown(f"""
+    <div class="summary-card">
+        <div class="label">🕐 Active Session</div>
+        <div class="value" style="font-size:1.1rem;">{', '.join(_active_sessions)}</div>
+    </div>
+    """, unsafe_allow_html=True)
+with card2:
+    fng_val = _fng["value"] if _fng else "N/A"
+    fng_class = _fng["classification"] if _fng else "No Data"
+    st.markdown(f"""
+    <div class="summary-card">
+        <div class="label">😨😎 Fear &amp; Greed</div>
+        <div class="value">{fng_val} <span style="font-size:0.9rem; font-weight:600; color:#9aa4b2;">({fng_class})</span></div>
+    </div>
+    """, unsafe_allow_html=True)
+with card3:
+    st.markdown(f"""
+    <div class="summary-card">
+        <div class="label">📡 Pairs Tracked</div>
+        <div class="value">{len(config.CRYPTO_PAIRS) + len(config.YF_FOREX_MAP)}</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+st.write("")
 
 COLOR_MAP = {
     "Bullish": "background-color: #1e5631; color: white",
@@ -184,19 +270,17 @@ with tab_corr:
 # ---------------- TAB: SESSION ----------------
 with tab_session:
     st.header("🕐 Trading Session")
-    active = get_active_sessions()
     notes = session_notes()
-    st.write(f"**Abhi active session(s):** {', '.join(active)}")
-    for session in active:
+    st.write(f"**Abhi active session(s):** {', '.join(_active_sessions)}")
+    for session in _active_sessions:
         if session in notes:
             st.caption(f"**{session}:** {notes[session]}")
 
 # ---------------- TAB: SENTIMENT ----------------
 with tab_sentiment:
     st.header("😨😎 Market Sentiment — Fear & Greed Index (Crypto)")
-    fng = get_fear_greed_index()
-    if fng:
-        st.metric(label="Fear & Greed Index", value=fng["value"], delta=fng["classification"])
+    if _fng:
+        st.metric(label="Fear & Greed Index", value=_fng["value"], delta=_fng["classification"])
         st.caption("0 = Extreme Fear, 100 = Extreme Greed. Extreme fear kabhi kabhi buying opportunity hoti hai, "
                    "extreme greed correction ka signal ho sakta hai — lekin ye standalone signal nahi hai.")
     else:
@@ -249,5 +333,3 @@ with tab_news:
             st.dataframe(pd.DataFrame(news_rows), use_container_width=True)
         else:
             st.info("Koi headlines nahi mili — API key check karo ya thodi der baad try karo.")
-
-st.caption(f"Auto-refresh interval suggested: {config.REFRESH_INTERVAL_SEC}s — abhi manual refresh use karo (top-right ⟳ ya page reload).")
