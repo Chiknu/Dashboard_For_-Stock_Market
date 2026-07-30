@@ -19,6 +19,8 @@ YF_FOREX_MAP = {
     "GBPUSD": "GBPUSD=X",
     "USDJPY": "USDJPY=X",
     "XAUUSD": "XAUUSD=X",  # Gold
+    "USOIL": "CL=F",       # WTI Crude Oil futures
+    "US30": "^DJI",        # Dow Jones Industrial Average
 }
 
 # yfinance interval + period settings per timeframe label
@@ -60,7 +62,7 @@ REFRESH_INTERVAL_SEC = 60
 # NOTE: Isko GitHub pe public repo mein daalne se bacho — Streamlit Cloud ke
 # "Secrets" (Settings > Secrets) mein daalna better hai. Filhaal simple rakhne
 # ke liye yaha rakh rahe hain — private repo use karo ya secrets mein move karo.
-NEWSAPI_KEY = "d09f34896d254c73bd311b886993a8c5"
+NEWSAPI_KEY = "YAHA_APNI_FREE_NEWSAPI_KEY_DAALO"
 
 # Har pair ke liye news search karne ka keyword
 PAIR_NEWS_KEYWORDS = {
@@ -73,6 +75,8 @@ PAIR_NEWS_KEYWORDS = {
     "GBPUSD": "pound dollar GBP",
     "USDJPY": "yen dollar JPY",
     "XAUUSD": "gold price",
+    "USOIL": "crude oil price WTI",
+    "US30": "Dow Jones stock market",
 }
 
 NEWS_ARTICLES_PER_PAIR = 5
