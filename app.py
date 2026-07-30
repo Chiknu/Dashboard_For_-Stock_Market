@@ -172,10 +172,22 @@ def style_signal(val):
 
 
 def style_master_df(df):
-    try:
-        return df.style.map(style_signal, subset=["Overall Signal"])
-    except AttributeError:
-        return df.style.applymap(style_signal, subset=["Overall Signal"])
+    style_map = {}
+    for col in df.columns:
+        if col == "Overall Signal":
+            style_map[col] = style_signal
+        elif col == "Risk Level":
+            style_map[col] = style_risk
+        elif col.startswith("TF: ") or col == "News Bias":
+            style_map[col] = style_trend if col.startswith("TF: ") else style_signal
+
+    styler = df.style
+    for col, fn in style_map.items():
+        try:
+            styler = styler.map(fn, subset=[col])
+        except AttributeError:
+            styler = styler.applymap(fn, subset=[col])
+    return styler
 
 
 # ==================== SHARED DATA (computed once, reused across tabs) ====================
@@ -284,15 +296,46 @@ tab_master, tab_crypto, tab_forex, tab_vol, tab_levels, tab_corr, tab_session, t
 with tab_master:
     with st.container(border=True):
         card_header("🧭 Master Dashboard", "all signals combined")
-        st.caption("Har pair ke liye trend consensus (saare timeframes), risk level, aur news bias "
-                   "ko combine karke ek Overall Signal diya gaya hai. Ye final trading advice NAHI hai — "
-                   "sirf ek quick, ek-nazar-mein overview hai.")
+        st.caption("Har pair ke liye trend (har timeframe), volatility, levels, aur news — sab ek "
+                   "wide table mein. Dayen scroll karke saare columns dekho. Ye final trading advice "
+                   "NAHI hai — sirf ek quick, ek-nazar-mein overview hai.")
         if master_df.empty:
             st.info("Master summary abhi available nahi — pehle Crypto/Forex tabs load hone do.")
         else:
             st.dataframe(style_master_df(master_df), use_container_width=True)
             st.caption("**Trend Consensus** = kitne timeframes bullish hain (total ke against). "
                        "**News Bias** sirf tab dikhega jab NewsAPI key set ho.")
+
+    st.write("")
+
+    col_m1, col_m2 = st.columns(2)
+    with col_m1:
+        with st.container(border=True):
+            card_header("🔗 Correlation Matrix", "daily closes")
+            if not corr_matrix.empty:
+                try:
+                    st.dataframe(
+                        corr_matrix.style.background_gradient(cmap="RdYlGn", vmin=-1, vmax=1),
+                        use_container_width=True,
+                    )
+                except ImportError:
+                    st.dataframe(corr_matrix, use_container_width=True)
+            else:
+                st.info("Correlation ke liye kaafi data nahi mila.")
+
+    with col_m2:
+        with st.container(border=True):
+            card_header("🕐 Session + 😨😎 Sentiment", "live")
+            st.write(f"**Active session(s):** {', '.join(_active_sessions)}")
+            notes = session_notes()
+            for session in _active_sessions:
+                if session in notes:
+                    st.caption(f"**{session}:** {notes[session]}")
+            st.divider()
+            if _fng:
+                st.metric(label="Fear & Greed Index (Crypto)", value=_fng["value"], delta=_fng["classification"])
+            else:
+                st.caption("Fear & Greed data abhi available nahi.")
 
 # ---------------- TAB: CRYPTO TREND ----------------
 with tab_crypto:
